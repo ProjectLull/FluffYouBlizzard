@@ -1,0 +1,5 @@
+package-as: FluffYouBlizzard
+enable-nolib-creation: no
+ignore:
+  - .github
+  - tests
