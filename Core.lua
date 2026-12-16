@@ -20,6 +20,7 @@ local DEFAULTS = {
   },
   noWidgetHook = true,
   hookSendChatMessage = false,
+  hookEditSendText = false,
   extraPej = {},
   extraSafe = {},
   userSwap = {},
@@ -335,6 +336,8 @@ function C.installRegistryHook()
 end
 
 function C.installEditHook()
+  local db = FluffYouBlizzardDB
+  if db and not db.hookEditSendText then return false end
   if origSendText then return true end
   if type(ChatEdit_SendText) ~= "function" then return false end
   origSendText = ChatEdit_SendText
@@ -378,6 +381,7 @@ f:SetScript("OnEvent", function(_, event, name)
   if not FluffYouBlizzardDB.taintSafeOnce then
     FluffYouBlizzardDB.noWidgetHook = true
     FluffYouBlizzardDB.hookSendChatMessage = false
+    FluffYouBlizzardDB.hookEditSendText = false
     FluffYouBlizzardDB.taintSafeOnce = true
   end
   if not FluffYouBlizzardDB.quietedOnce then
@@ -426,7 +430,9 @@ local HELP = {
   "|cffffd100/fyb mute|r toggle sending anything at all",
   "|cffffd100/fyb status|r show current settings",
   "|cffffd100/fyb debug|r show whether the chat hooks are in place",
-  "|cffffd100/fyb nowidget|r turn the chat box hook off or on, live",
+  "|cffffd100/fyb nowidget|r turn the chat box hook off",
+  "|cffffd100/fyb widget|r turn it back on (can taint chat in PvP)",
+  "|cffffd100/fyb resetstats|r clear the counters",
   "|cffffd100/fyb panic|r release every hook right now and stop filtering",
 }
 
@@ -479,12 +485,8 @@ SlashCmdList.FYB = function(input)
         C.installBoxHooks())
     end
   elseif cmd == "nowidget" then
-    db.noWidgetHook = not db.noWidgetHook
-    if db.noWidgetHook then
-      C.say("chat box hook disabled, %d box(es) restored.", C.removeBoxHooks())
-    else
-      C.say("chat box hook enabled, %d box(es) hooked.", C.installBoxHooks())
-    end
+    db.noWidgetHook = true
+    C.say("chat box hook off, %d box(es) restored.", C.removeBoxHooks())
   elseif cmd == "panic" then
     local n = C.removeBoxHooks()
     db.noWidgetHook = true
