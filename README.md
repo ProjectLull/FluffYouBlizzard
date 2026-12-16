@@ -59,7 +59,7 @@ Longer phrases win over shorter ones, so *shut the fuck up* beats *shut up*.
     /fyb mute             toggle sending anything at all
     /fyb status           show current settings
     /fyb debug            hooks, client capabilities, counters, time per message
-    /fyb nowidget         turn off the chat box hook if it misbehaves
+    /fyb legacy           use the old hooks if the supported one never fires
     /fyb resetstats       clear the counters
 
 `/fluff` works as well.
@@ -90,12 +90,11 @@ Either way the send is refused while chat messaging is in lockdown, which
 happens during PvP matches, encounters and communication-restricted maps. The
 symptom is chat that works fine until you enter a battleground and is then
 silently dropped, including in say afterwards. This addon hit exactly that,
-which is why both of those hooks now ship disabled:
+which is why the older hooks ship disabled behind one switch:
 
-    /fyb widget      enable the edit box hook anyway (can taint; not advised)
+    /fyb legacy      use the old hooks anyway
 
-`hookSendChatMessage` in the saved variables does the same for the other one.
-Only turn them on if `/fyb debug` shows the registry callback never fires on
+Only turn that on if `/fyb debug` shows the registry callback never fires on
 your client, and expect dropped messages in battlegrounds if you do.
 
 ## What it cannot do

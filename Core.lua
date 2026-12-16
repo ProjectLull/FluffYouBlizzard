@@ -18,9 +18,7 @@ local DEFAULTS = {
     BATTLEGROUND = true, BATTLEGROUND_LEADER = true,
     EMOTE = false, AFK = false, DND = false,
   },
-  noWidgetHook = true,
-  hookSendChatMessage = false,
-  hookEditSendText = false,
+  legacyHooks = false,
   extraPej = {},
   extraSafe = {},
   userSwap = {},
@@ -127,7 +125,7 @@ end
 
 function C.installHook()
   local db = FluffYouBlizzardDB
-  if db and not db.hookSendChatMessage then return end
+  if db and not db.legacyHooks then return end
   if original then return end
   original = SendChatMessage
   SendChatMessage = function(message, chatType, language, target, ...)
@@ -251,7 +249,7 @@ local wrapperInner = setmetatable({}, { __mode = "k" })
 -- its chat frames and a captured copy goes stale.
 function C.installBoxHooks()
   local db = FluffYouBlizzardDB
-  if db and db.noWidgetHook then return 0 end
+  if db and not db.legacyHooks then return 0 end
   local n = 0
   for i = 1, math.max(NUM_CHAT_WINDOWS or 10, 20) do
     local box = _G["ChatFrame" .. i .. "EditBox"]
@@ -337,7 +335,7 @@ end
 
 function C.installEditHook()
   local db = FluffYouBlizzardDB
-  if db and not db.hookEditSendText then return false end
+  if db and not db.legacyHooks then return false end
   if origSendText then return true end
   if type(ChatEdit_SendText) ~= "function" then return false end
   origSendText = ChatEdit_SendText
@@ -379,9 +377,10 @@ f:SetScript("OnEvent", function(_, event, name)
   FluffYouBlizzardDB = FluffYouBlizzardDB or {}
   deepFill(FluffYouBlizzardDB, DEFAULTS)
   if not FluffYouBlizzardDB.taintSafeOnce then
-    FluffYouBlizzardDB.noWidgetHook = true
-    FluffYouBlizzardDB.hookSendChatMessage = false
-    FluffYouBlizzardDB.hookEditSendText = false
+    FluffYouBlizzardDB.legacyHooks = false
+    FluffYouBlizzardDB.noWidgetHook = nil
+    FluffYouBlizzardDB.hookSendChatMessage = nil
+    FluffYouBlizzardDB.hookEditSendText = nil
     FluffYouBlizzardDB.taintSafeOnce = true
   end
   if not FluffYouBlizzardDB.quietedOnce then
@@ -430,8 +429,7 @@ local HELP = {
   "|cffffd100/fyb mute|r toggle sending anything at all",
   "|cffffd100/fyb status|r show current settings",
   "|cffffd100/fyb debug|r show whether the chat hooks are in place",
-  "|cffffd100/fyb nowidget|r turn the chat box hook off",
-  "|cffffd100/fyb widget|r turn it back on (can taint chat in PvP)",
+  "|cffffd100/fyb legacy|r use the old hooks if the supported one never fires",
   "|cffffd100/fyb resetstats|r clear the counters",
   "|cffffd100/fyb panic|r release every hook right now and stop filtering",
 }
@@ -475,21 +473,20 @@ SlashCmdList.FYB = function(input)
   elseif cmd == "resetstats" then
     db.stats = {}
     C.say("counters cleared.")
-  elseif cmd == "widget" then
-    db.noWidgetHook = not db.noWidgetHook
-    if db.noWidgetHook then
-      C.say("chat box hook off, %d box(es) restored. Safer; taints nothing.",
-        C.removeBoxHooks())
-    else
-      C.say("|cffff9040chat box hook ON (%d). This can taint chat and get it dropped in PvP.|r",
+  elseif cmd == "legacy" then
+    db.legacyHooks = not db.legacyHooks
+    if db.legacyHooks then
+      C.say("|cffff9040legacy hooks ON (%d box(es)).|r They can taint chat, which the"
+        .. " game drops during PvP. Only use these if registry=false in /fyb debug.",
         C.installBoxHooks())
+      C.installHook()
+      C.installEditHook()
+    else
+      C.say("legacy hooks off, %d box(es) restored.", C.removeBoxHooks())
     end
-  elseif cmd == "nowidget" then
-    db.noWidgetHook = true
-    C.say("chat box hook off, %d box(es) restored.", C.removeBoxHooks())
   elseif cmd == "panic" then
     local n = C.removeBoxHooks()
-    db.noWidgetHook = true
+    db.legacyHooks = false
     db.enabled = false
     if ChatEdit_OnEnterPressed then
       for i = 1, math.max(NUM_CHAT_WINDOWS or 10, 20) do
