@@ -242,13 +242,12 @@ function C.softenBox(editBox, path)
   if kind and db.channels[kind] == false then bump("offchannel") return end
   local action, result, hits = timedScan(said)
   if action == "swap" then
-    if restricted() then
-      bump("heldback")
-      C.nag("pvp", "|cffff9040this line has a flagged word and cannot be softened in"
-        .. " a battleground.|r It was sent as typed. Watch your language in here.")
-      return
-    end
     editBox:SetText(prefix .. result)
+    if restricted() then
+      bump("pvpswap")
+      C.nag("pvp", "|cffff9040cleaned, but the first send is eaten in here.|r"
+        .. " Your text is already fixed in the box: press Enter again to send it.")
+    end
     bump("swaps")
     if db.announce then C.say("softened (%s)", describe(hits)) end
   else
@@ -532,10 +531,10 @@ SlashCmdList.FYB = function(input)
         pr.editBoxes - boxes)
     end
     local st = db.stats or {}
-    C.say("counters: registry=%d widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d off=%d pvpheld=%d",
+    C.say("counters: registry=%d widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d off=%d pvpswaps=%d",
       st.seen_registry or 0, st.seen_widget or 0, st.seen_sendtext or 0,
       st.seen_chatmsg or 0, st.swaps or 0, st.nochange or 0, st.offchannel or 0,
-      st.heldback or 0)
+      st.pvpswap or 0)
     C.say("in a restricted instance right now: %s", tostring(C.restricted()))
     C.say("boxes hooked since login: %d (a climbing number means something keeps replacing them)",
       st.rehooks or 0)
