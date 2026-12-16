@@ -396,6 +396,12 @@ f:SetScript("OnEvent", function(_, event, name)
     end
   end
 
+  -- Quiet mode hides what it changed, but "it is not running at all" is state
+  -- you need to know, so that one line is always said.
+  if not FluffYouBlizzardDB.enabled then
+    C.say("|cffff9040filtering is OFF.|r |cffffd100/fyb on|r to turn it back on.")
+  end
+
   -- Anything can rebuild a chat frame, so rather than trying to name every
   -- cause, reconcile on a slow tick. A pass is twenty global lookups.
   if C_Timer and C_Timer.NewTicker then
@@ -496,8 +502,10 @@ SlashCmdList.FYB = function(input)
         end
       end
       C.say("|cffff9040hooks released (%d) and boxes reset to the client default.|r", n)
+      C.say("filtering is now off until you run |cffffd100/fyb on|r.")
     else
       C.say("|cffff9040hooks released (%d). If chat is still stuck, log out.|r", n)
+      C.say("filtering is now off until you run |cffffd100/fyb on|r.")
     end
   elseif cmd == "quiet" or cmd == "loud" then
     db.announce = (cmd == "loud")
