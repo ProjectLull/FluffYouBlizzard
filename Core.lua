@@ -211,6 +211,7 @@ function C.softenBox(editBox, path)
 end
 
 local boxHooked = {}
+local boxPrev = {}
 -- Only ever chain onto an existing handler. Replacing a box that has none
 -- would swallow the keypress and send nothing at all.
 function C.installBoxHooks()
@@ -227,9 +228,23 @@ function C.installBoxHooks()
           return prev(self, ...)
         end)
         boxHooked[box] = true
+        boxPrev[box] = prev
         n = n + 1
       end
     end
+  end
+  return n
+end
+
+function C.removeBoxHooks()
+  local n = 0
+  for box, prev in pairs(boxPrev) do
+    if box.SetScript then
+      box:SetScript("OnEnterPressed", prev)
+      n = n + 1
+    end
+    boxHooked[box] = nil
+    boxPrev[box] = nil
   end
   return n
 end
@@ -300,7 +315,8 @@ local HELP = {
   "|cffffd100/fyb mute|r toggle sending anything at all",
   "|cffffd100/fyb status|r show current settings",
   "|cffffd100/fyb debug|r show whether the chat hooks are in place",
-  "|cffffd100/fyb nowidget|r turn off the chat box hook if it misbehaves",
+  "|cffffd100/fyb nowidget|r turn the chat box hook off or on, live",
+  "|cffffd100/fyb panic|r release every hook right now and stop filtering",
 }
 
 SLASH_FYB1 = "/fyb"
@@ -344,8 +360,16 @@ SlashCmdList.FYB = function(input)
     C.say("counters cleared.")
   elseif cmd == "nowidget" then
     db.noWidgetHook = not db.noWidgetHook
-    C.say("chat box hook %s. |cffffd100/reload|r to apply.",
-      db.noWidgetHook and "DISABLED" or "enabled")
+    if db.noWidgetHook then
+      C.say("chat box hook disabled, %d box(es) restored.", C.removeBoxHooks())
+    else
+      C.say("chat box hook enabled, %d box(es) hooked.", C.installBoxHooks())
+    end
+  elseif cmd == "panic" then
+    local n = C.removeBoxHooks()
+    db.noWidgetHook = true
+    db.enabled = false
+    C.say("|cffff9040all chat hooks released (%d box(es)) and filtering off.|r", n)
   elseif cmd == "quiet" or cmd == "loud" then
     db.announce = (cmd == "loud")
     C.say("announcements %s.", db.announce and "on" or "off")
