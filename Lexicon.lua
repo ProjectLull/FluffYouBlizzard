@@ -1,17 +1,3 @@
--- FluffYouBlizzard: word data.
---
--- Three kinds of entry:
---   pej      a word that attacks. pos drives what it is swapped for, so the
---            sentence keeps its shape: an adjective becomes an adjective.
---   target   a word that means "another person". A mild pej only counts as an
---            attack when one of these is nearby, which is what stops
---            "bad luck" and "trash pull" being rewritten.
---   selfword "me". If the nearest person-word is one of these the line is
---            self-directed and is left alone, so "my dps is terrible" stands.
---
--- Nothing is ever refused. Single words are swapped from the pool for their
--- part of speech; the multi-word nastiness in swapPhrases has a hand-written
--- replacement each, so the sentence keeps its shape.
 
 local _, ns = ...
 if type(ns) ~= "table" then ns = nil end
@@ -19,10 +5,8 @@ local M = {}
 
 M.POS = { ADJ = "adj", NOUN = "noun", VERB = "verb", EXCL = "excl" }
 
--- scope decides when a word counts:
---   targeted  only with another person nearby  ("the pally is useless")
---   person    anywhere, unless it is aimed at yourself ("im a noob" stands)
---   always    profanity, which is not about anyone
+-- targeted: needs another person nearby. person: unless aimed at yourself.
+-- always: profanity, which is about nobody.
 M.SCOPE = { TARGETED = "targeted", PERSON = "person", ALWAYS = "always" }
 
 M.pej = {}
@@ -33,7 +17,6 @@ local function add(words, pos, scope, sev)
   end
 end
 
--- Mild, context-dependent: need a person nearby to count as an attack.
 add({ "useless","worthless","garbage","trash","terrible","awful","pathetic",
       "incompetent","clueless","hopeless","braindead","brain-dead","dogshit",
       "dreadful","abysmal","atrocious","inept","talentless","overrated",
@@ -49,12 +32,10 @@ add({ "suck","sucks","sucked","blow","blows","throw","throwing","threw",
       "grief","griefing","afking","ninja","ninjaed" },
     M.POS.VERB, M.SCOPE.TARGETED)
 
--- Class and role slurs: an attack on their own, no target word needed.
 add({ "huntard","retadin","noobadin","shamwow","locktard","roguetard",
       "warriortard","priesttard","druidtard","mageling","healtard","tanktard" },
     M.POS.NOUN, M.SCOPE.PERSON)
 
--- Direct personal insults: fire regardless of target.
 add({ "idiot","moron","imbecile","cretin","halfwit","dimwit","dumbass",
       "asshole","arsehole","jackass","bastard","prick","wanker","tosser",
       "loser","freak","creep","weirdo","simp","incel","neckbeard","virgin",
@@ -74,7 +55,6 @@ add({ "shit","fuck","crap","damn","bollocks","bullshit","piss","arse","ass",
 add({ "kys","kysself" }, M.POS.EXCL, M.SCOPE.ALWAYS)
 M.wordSwap = { kys = "hugs", kysself = "hugs" }
 
--- Multi-word, each with its own replacement so the grammar survives.
 M.swapPhrases = {
   ["kill yourself"]     = "treat yourself",
   ["kill urself"]       = "treat urself",
@@ -95,11 +75,9 @@ M.swapPhrases = {
   ["shut the fuck up"]  = "sing out loud",
 }
 
--- Phrases you add yourself with /fyb swap <phrase>, replaced with this.
 M.userSwap = {}
 M.userSwapDefault = "bless your heart"
 
--- Words meaning "another person".
 M.target = {}
 local function tgt(words) for _, w in ipairs(words) do M.target[w] = true end end
 tgt({ "you","u","ur","youre","your","yours","yall","y'all","ya",
@@ -125,7 +103,6 @@ for _, w in ipairs({ "not","isnt","isn't","arent","aren't","aint","ain't","never
   M.negator[w] = true
 end
 
--- Phrases that contain a flagged word but attack nobody.
 M.safePhrase = {
   "bad luck","my bad","not bad","too bad","bad pull","bad rng","bad night",
   "trash pull","trash pulls","trash mobs","the trash","trash first",
@@ -134,7 +111,6 @@ M.safePhrase = {
   "no worries","garbage pull","throw a","throw the",
 }
 
--- Friendly swaps, by part of speech. Same shape in, same shape out.
 M.friendly = {
   adj = { "delightful","splendid","lovely","charming","sparkly","wholesome",
           "radiant","cuddly","magnificent","peachy","dazzling","nifty",
@@ -149,7 +125,6 @@ M.friendly = {
            "gosh","heavens","jiminy","custard","pickles","hogwash","baloney" },
 }
 
--- Keep verb tense sensible rather than picking at random.
 M.verbMap = {
   suck = "sparkle", sucks = "sparkles", sucked = "sparkled",
   blow = "boogie", blows = "boogies",

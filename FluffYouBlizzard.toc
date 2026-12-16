@@ -2,7 +2,7 @@
 ## Title: FluffYouBlizzard
 ## Notes: Softens what you send. Insults aimed at other players are swapped for something friendly that still fits the sentence. Nothing is ever blocked.
 ## Author: John Liberalism
-## Version: 1.2.0
+## Version: 1.3.0
 ## SavedVariables: FluffYouBlizzardDB
 ## X-License: MIT
 ## X-Category: Chat & Communication

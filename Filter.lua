@@ -1,5 +1,3 @@
--- FluffYouBlizzard: the whole decision, with no WoW API in it so it can be run and
--- tested outside the game.
 
 local _, ns = ...
 if type(ns) ~= "table" then ns = nil end
@@ -40,8 +38,6 @@ local function tokenize(s)
   return toks
 end
 
--- Character ranges that belong to escape sequences and hyperlinks. An item
--- called "Trash Heap" must survive untouched.
 local function linkRanges(s)
   local r, i = {}, 1
   while true do
@@ -102,7 +98,6 @@ local function phraseMatches(toks, phrase)
   return out, #pw
 end
 
--- A target word owned by the speaker ("my dps", "our tank") is not a target.
 local function isTarget(toks, j)
   if not Lex.target[toks[j].low] then return false end
   local prev = toks[j - 1]
@@ -110,7 +105,6 @@ local function isTarget(toks, j)
   return true
 end
 
--- Walk outwards; the first person-word found decides. Self means leave it be.
 local function nearestPerson(toks, i, window)
   for d = 1, window do
     for _, j in ipairs({ i - d, i + d }) do
@@ -155,8 +149,7 @@ function M.scan(text, cfg)
   local seed = hash(text)
   local edits = {}
 
-  -- Phrase swaps run first, longest phrase first so "shut the fuck up" wins
-  -- over "shut up". Tokens they consume are skipped by the word pass.
+  -- longest phrase first, so "shut the fuck up" beats "shut up"
   local phrases = {}
   for phrase, repl in pairs(Lex.swapPhrases) do
     phrases[#phrases + 1] = { phrase, repl }

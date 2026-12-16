@@ -3,14 +3,23 @@ local C = ns.Core
 local O = {}
 ns.Options = O
 
-local PANEL_W, PANEL_H = 340, 430
+local PANEL_W, PANEL_H = 360, 510
 local panel
 
-local function label(parent, text, x, y, colour)
-  local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+local function divider(parent, y)
+  local t = parent:CreateTexture(nil, "ARTWORK")
+  t:SetColorTexture(1, 1, 1, 0.08)
+  t:SetHeight(1)
+  t:SetPoint("TOPLEFT", 14, y)
+  t:SetPoint("TOPRIGHT", -14, y)
+  return t
+end
+
+local function heading(parent, text, x, y)
+  local fs = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
   fs:SetPoint("TOPLEFT", x, y)
   fs:SetText(text)
-  if colour then fs:SetTextColor(unpack(colour)) end
+  fs:SetTextColor(1, 0.82, 0)
   return fs
 end
 
@@ -18,8 +27,7 @@ local function check(parent, text, x, y, get, set)
   local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
   cb:SetPoint("TOPLEFT", x, y)
   cb:SetSize(24, 24)
-  -- the template's own label is .text on some builds and .Text on others, so
-  -- carry our own and depend on neither
+  -- the template's label is .text on some builds and .Text on others
   local lbl = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   lbl:SetPoint("LEFT", cb, "RIGHT", 2, 0)
   lbl:SetText(text)
@@ -62,6 +70,8 @@ function O.Build()
   local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -6, -6)
 
+  divider(panel, -52)
+
   panel.widgets = {}
   local function reg(w) table.insert(panel.widgets, w); return w end
 
@@ -78,10 +88,10 @@ function O.Build()
     function() return C.cfg().selfMute end,
     function(v) C.cfg().selfMute = v end))
 
-  y = y - 36
-  local sliderLabel = label(panel, "How far it looks for who you mean", 18, y)
-  sliderLabel:SetFontObject("GameFontHighlightSmall")
-  y = y - 20
+  y = y - 30
+  divider(panel, y + 8)
+  heading(panel, "How far it looks for who you mean", 18, y)
+  y = y - 22
   local slider = CreateFrame("Slider", "FYBWindowSlider", panel, "OptionsSliderTemplate")
   slider:SetPoint("TOPLEFT", 24, y)
   slider:SetWidth(PANEL_W - 70)
@@ -89,8 +99,7 @@ function O.Build()
   slider:SetValueStep(1)
   if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
 
-  -- the template exposes these as globals on older builds and as members on
-  -- newer ones; take whichever exists and carry our own value text if neither
+  -- these are globals on older builds and members on newer ones
   local sname = slider.GetName and slider:GetName() or nil
   local low = slider.Low or (sname and _G[sname .. "Low"])
   local high = slider.High or (sname and _G[sname .. "High"])
@@ -118,10 +127,10 @@ function O.Build()
   end
   reg(slider)
 
-  y = y - 46
-  local chanLabel = label(panel, "Channels", 18, y)
-  chanLabel:SetFontObject("GameFontNormalSmall")
-  y = y - 20
+  y = y - 48
+  divider(panel, y + 8)
+  heading(panel, "Channels", 18, y)
+  y = y - 22
 
   local CHANS = {
     { "SAY", "Say" }, { "YELL", "Yell" },
@@ -140,9 +149,9 @@ function O.Build()
   end
   y = y - (math.ceil(#CHANS / 2) * 24) - 14
 
-  local tryLabel = label(panel, "Try a line (sends nothing)", 18, y)
-  tryLabel:SetFontObject("GameFontNormalSmall")
-  y = y - 22
+  divider(panel, y + 10)
+  heading(panel, "Try a line (sends nothing)", 18, y)
+  y = y - 24
 
   local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
   box:SetPoint("TOPLEFT", 24, y)
@@ -150,11 +159,24 @@ function O.Build()
   box:SetAutoFocus(false)
   box:SetMaxLetters(200)
 
-  local out = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  out:SetPoint("TOPLEFT", 22, y - 24)
-  out:SetWidth(PANEL_W - 44)
+  local outBox = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+  outBox:SetPoint("TOPLEFT", 20, y - 28)
+  outBox:SetPoint("TOPRIGHT", -20, y - 28)
+  outBox:SetHeight(58)
+  outBox:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+  })
+  outBox:SetBackdropColor(0, 0, 0, 0.45)
+  outBox:SetBackdropBorderColor(0.4, 0.4, 0.4, 0.8)
+
+  local out = outBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  out:SetPoint("TOPLEFT", 8, -8)
+  out:SetPoint("BOTTOMRIGHT", -8, 8)
   out:SetJustifyH("LEFT")
-  out:SetNonSpaceWrap(true)
+  out:SetJustifyV("TOP")
   out:SetText("")
 
   box:SetScript("OnEnterPressed", function(self)
@@ -168,6 +190,10 @@ function O.Build()
     end
   end)
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  hint:SetPoint("BOTTOM", 0, 14)
+  hint:SetText("/fyb debug  |  /fyb selftest")
 
   panel.Refresh = function(self)
     for _, w in ipairs(self.widgets) do
