@@ -15,6 +15,7 @@ local DEFAULTS = {
     RAID = true, RAID_LEADER = true, RAID_WARNING = true,
     INSTANCE_CHAT = true, INSTANCE_CHAT_LEADER = true,
     GUILD = true, OFFICER = true, WHISPER = true, CHANNEL = true,
+    BATTLEGROUND = true, BATTLEGROUND_LEADER = true,
     EMOTE = false, AFK = false, DND = false,
   },
   extraPej = {},
@@ -149,7 +150,7 @@ function C.probe()
     build, iface = v or "?", tonumber(i) or 0
   end
   local boxes = 0
-  for i = 1, (NUM_CHAT_WINDOWS or 10) do
+  for i = 1, math.max(NUM_CHAT_WINDOWS or 10, 20) do
     if _G["ChatFrame" .. i .. "EditBox"] then boxes = boxes + 1 end
   end
   return {
@@ -175,6 +176,7 @@ local CHAT_SLASH = {
   ["/gc"] = true, ["/ra"] = true, ["/raid"] = true, ["/rw"] = true,
   ["/i"] = true, ["/instance"] = true, ["/o"] = true, ["/officer"] = true,
   ["/e"] = true, ["/emote"] = true, ["/me"] = true,
+  ["/bg"] = true, ["/battleground"] = true, ["/bgleader"] = true,
   ["/w"] = true, ["/whisper"] = true, ["/t"] = true, ["/tell"] = true,
 }
 
@@ -212,23 +214,26 @@ end
 
 local boxHooked = {}
 local boxPrev = {}
+local boxWrapper = {}
 -- Only ever chain onto an existing handler. Replacing a box that has none
 -- would swallow the keypress and send nothing at all.
 function C.installBoxHooks()
   local db = FluffYouBlizzardDB
   if db and db.noWidgetHook then return 0 end
   local n = 0
-  for i = 1, (NUM_CHAT_WINDOWS or 10) do
+  for i = 1, math.max(NUM_CHAT_WINDOWS or 10, 20) do
     local box = _G["ChatFrame" .. i .. "EditBox"]
     if box and box.GetScript and box.SetScript and not boxHooked[box] then
       local prev = box:GetScript("OnEnterPressed")
       if type(prev) == "function" then
-        box:SetScript("OnEnterPressed", function(self, ...)
+        local wrapper = function(self, ...)
           pcall(C.softenBox, self, "widget")
           return prev(self, ...)
-        end)
+        end
+        box:SetScript("OnEnterPressed", wrapper)
         boxHooked[box] = true
         boxPrev[box] = prev
+        boxWrapper[box] = wrapper
         n = n + 1
       end
     end
@@ -236,15 +241,32 @@ function C.installBoxHooks()
   return n
 end
 
+-- If something else has replaced the handler since we hooked, the one we
+-- saved is dead. Forget it and chain onto whatever is there now; never put
+-- our saved copy back over a newer handler.
+function C.refreshBoxHooks()
+  for box, wrapper in pairs(boxWrapper) do
+    local cur = box.GetScript and box:GetScript("OnEnterPressed")
+    if cur ~= wrapper then
+      boxHooked[box] = nil
+      boxPrev[box] = nil
+      boxWrapper[box] = nil
+    end
+  end
+  return C.installBoxHooks()
+end
+
 function C.removeBoxHooks()
   local n = 0
   for box, prev in pairs(boxPrev) do
-    if box.SetScript then
+    local cur = box.GetScript and box:GetScript("OnEnterPressed")
+    if box.SetScript and cur == boxWrapper[box] then
       box:SetScript("OnEnterPressed", prev)
       n = n + 1
     end
     boxHooked[box] = nil
     boxPrev[box] = nil
+    boxWrapper[box] = nil
   end
   return n
 end
@@ -271,9 +293,14 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")
+f:RegisterEvent("PLAYER_ENTERING_WORLD")
+f:RegisterEvent("UPDATE_CHAT_WINDOWS")
+f:RegisterEvent("UPDATE_FLOATING_CHAT_WINDOWS")
 f:SetScript("OnEvent", function(_, event, name)
-  if event == "PLAYER_LOGIN" then
-    C.installBoxHooks()
+  if event ~= "ADDON_LOADED" then
+    -- Blizzard rebuilds the chat frames on these, which would leave the
+    -- handler we captured pointing at something dead. Re-chain, never skip.
+    C.refreshBoxHooks()
     C.installEditHook()
     return
   end
@@ -369,7 +396,17 @@ SlashCmdList.FYB = function(input)
     local n = C.removeBoxHooks()
     db.noWidgetHook = true
     db.enabled = false
-    C.say("|cffff9040all chat hooks released (%d box(es)) and filtering off.|r", n)
+    if ChatEdit_OnEnterPressed then
+      for i = 1, math.max(NUM_CHAT_WINDOWS or 10, 20) do
+        local box = _G["ChatFrame" .. i .. "EditBox"]
+        if box and box.SetScript then
+          box:SetScript("OnEnterPressed", ChatEdit_OnEnterPressed)
+        end
+      end
+      C.say("|cffff9040hooks released (%d) and boxes reset to the client default.|r", n)
+    else
+      C.say("|cffff9040hooks released (%d). If chat is still stuck, log out.|r", n)
+    end
   elseif cmd == "quiet" or cmd == "loud" then
     db.announce = (cmd == "loud")
     C.say("announcements %s.", db.announce and "on" or "off")
@@ -383,6 +420,10 @@ SlashCmdList.FYB = function(input)
     local pr = C.probe()
     C.say("client has: SendText=%s OnEnterPressed=%s ParseText=%s boxes=%d",
       pr.ChatEdit_SendText, pr.ChatEdit_OnEnterPressed, pr.ChatEdit_ParseText, pr.editBoxes)
+    if pr.editBoxes > boxes then
+      C.say("|cffff9040%d chat box(es) are not hooked.|r Chat typed there is not filtered.",
+        pr.editBoxes - boxes)
+    end
     local st = db.stats or {}
     C.say("counters: widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d",
       st.seen_widget or 0, st.seen_sendtext or 0, st.seen_chatmsg or 0,
