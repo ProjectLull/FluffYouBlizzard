@@ -170,6 +170,20 @@ end
 -- typed chat is caught by hooking ChatEdit_SendText and the box widget too.
 local origSendText
 
+local SLASH_TYPE = {
+  ["/s"] = "SAY", ["/say"] = "SAY", ["/y"] = "YELL", ["/yell"] = "YELL",
+  ["/p"] = "PARTY", ["/party"] = "PARTY",
+  ["/g"] = "GUILD", ["/guild"] = "GUILD", ["/gc"] = "GUILD",
+  ["/ra"] = "RAID", ["/raid"] = "RAID", ["/rw"] = "RAID_WARNING",
+  ["/i"] = "INSTANCE_CHAT", ["/instance"] = "INSTANCE_CHAT",
+  ["/bg"] = "BATTLEGROUND", ["/battleground"] = "BATTLEGROUND",
+  ["/bgleader"] = "BATTLEGROUND_LEADER",
+  ["/o"] = "OFFICER", ["/officer"] = "OFFICER",
+  ["/e"] = "EMOTE", ["/emote"] = "EMOTE", ["/me"] = "EMOTE",
+  ["/w"] = "WHISPER", ["/whisper"] = "WHISPER",
+  ["/t"] = "WHISPER", ["/tell"] = "WHISPER",
+}
+
 local CHAT_SLASH = {
   ["/s"] = true, ["/say"] = true, ["/y"] = true, ["/yell"] = true,
   ["/p"] = true, ["/party"] = true, ["/g"] = true, ["/guild"] = true,
@@ -181,16 +195,18 @@ local CHAT_SLASH = {
 }
 
 local function speechPart(text)
-  if text:sub(1, 1) ~= "/" then return text, "" end
+  if text:sub(1, 1) ~= "/" then return text, "", nil end
   local cmd, rest = text:match("^(/%a+)%s+(.*)$")
-  if not cmd or not CHAT_SLASH[cmd:lower()] then return nil, nil end
-  if cmd:lower() == "/w" or cmd:lower() == "/whisper"
-     or cmd:lower() == "/t" or cmd:lower() == "/tell" then
+  if not cmd then return nil, nil, nil end
+  local lower = cmd:lower()
+  if not CHAT_SLASH[lower] then return nil, nil, nil end
+  local kind = SLASH_TYPE[lower]
+  if kind == "WHISPER" then
     local who, said = rest:match("^(%S+)%s+(.*)$")
-    if not who then return nil, nil end
-    return said, cmd .. " " .. who .. " "
+    if not who then return nil, nil, nil end
+    return said, cmd .. " " .. who .. " ", kind
   end
-  return rest, cmd .. " "
+  return rest, cmd .. " ", kind
 end
 
 function C.softenBox(editBox, path)
@@ -199,9 +215,13 @@ function C.softenBox(editBox, path)
   if db.selfMute then return end
   local text = editBox:GetText()
   if type(text) ~= "string" or text == "" then return end
-  local said, prefix = speechPart(text)
+  local said, prefix, kind = speechPart(text)
   bump("seen_" .. path)
   if not said or said == "" then bump("skipped") return end
+  if not kind and editBox.GetAttribute then
+    kind = editBox:GetAttribute("chatType")
+  end
+  if kind and db.channels[kind] == false then bump("offchannel") return end
   local action, result, hits = timedScan(said)
   if action == "swap" then
     editBox:SetText(prefix .. result)
@@ -215,8 +235,11 @@ end
 local boxHooked = {}
 local boxPrev = {}
 local boxWrapper = {}
--- Only ever chain onto an existing handler. Replacing a box that has none
--- would swallow the keypress and send nothing at all.
+local wrapperInner = setmetatable({}, { __mode = "k" })
+-- Only ever chain onto an existing handler: replacing a box that has none
+-- would swallow the keypress. Prefer the live ChatEdit_OnEnterPressed at call
+-- time over the handler captured at hook time, because the client rebuilds
+-- its chat frames and a captured copy goes stale.
 function C.installBoxHooks()
   local db = FluffYouBlizzardDB
   if db and db.noWidgetHook then return 0 end
@@ -225,11 +248,21 @@ function C.installBoxHooks()
     local box = _G["ChatFrame" .. i .. "EditBox"]
     if box and box.GetScript and box.SetScript and not boxHooked[box] then
       local prev = box:GetScript("OnEnterPressed")
+      local guard = 0
+      while prev and wrapperInner[prev] and guard < 10 do
+        prev = wrapperInner[prev]
+        guard = guard + 1
+      end
       if type(prev) == "function" then
         local wrapper = function(self, ...)
           pcall(C.softenBox, self, "widget")
+          local live = ChatEdit_OnEnterPressed
+          if type(live) == "function" and not wrapperInner[live] then
+            return live(self, ...)
+          end
           return prev(self, ...)
         end
+        wrapperInner[wrapper] = prev
         box:SetScript("OnEnterPressed", wrapper)
         boxHooked[box] = true
         boxPrev[box] = prev
@@ -425,9 +458,9 @@ SlashCmdList.FYB = function(input)
         pr.editBoxes - boxes)
     end
     local st = db.stats or {}
-    C.say("counters: widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d",
+    C.say("counters: widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d offchannel=%d",
       st.seen_widget or 0, st.seen_sendtext or 0, st.seen_chatmsg or 0,
-      st.swaps or 0, st.nochange or 0)
+      st.swaps or 0, st.nochange or 0, st.offchannel or 0)
     if (st.scans or 0) > 0 then
       C.say("time in filter: %.3f ms per message over %d scans",
         (st.scanMs or 0) / st.scans, st.scans)
