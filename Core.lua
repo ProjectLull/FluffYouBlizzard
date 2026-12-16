@@ -18,6 +18,8 @@ local DEFAULTS = {
     BATTLEGROUND = true, BATTLEGROUND_LEADER = true,
     EMOTE = false, AFK = false, DND = false,
   },
+  noWidgetHook = true,
+  hookSendChatMessage = false,
   extraPej = {},
   extraSafe = {},
   userSwap = {},
@@ -123,6 +125,8 @@ local function filtered(message, chatType, language, target)
 end
 
 function C.installHook()
+  local db = FluffYouBlizzardDB
+  if db and not db.hookSendChatMessage then return end
   if original then return end
   original = SendChatMessage
   SendChatMessage = function(message, chatType, language, target, ...)
@@ -143,6 +147,8 @@ function C.installHook()
   end
 end
 
+local registryHooked = false
+
 function C.probe()
   local build, iface = "?", 0
   if GetBuildInfo then
@@ -160,6 +166,8 @@ function C.probe()
     ChatEdit_ParseText = type(ChatEdit_ParseText),
     ChatEdit_GetActiveWindow = type(ChatEdit_GetActiveWindow),
     C_ChatInfo = type(C_ChatInfo),
+    EventRegistry = type(EventRegistry),
+    registryHook = registryHooked,
     editBoxes = boxes,
     build = build,
     iface = iface,
@@ -305,6 +313,27 @@ function C.removeBoxHooks()
   return n
 end
 
+-- Blizzard's own hook point for addons that edit outgoing text. Registrants
+-- are dispatched through securecallfunction, so taint stops at this closure
+-- and never reaches the protected send. Replacing SendChatMessage or writing
+-- to an edit box from a widget hook does taint it, which is why chat is
+-- silently dropped in a battleground: messaging is in lockdown there and a
+-- tainted caller is refused.
+function C.installRegistryHook()
+  if registryHooked then return true end
+  if not (EventRegistry and EventRegistry.RegisterCallback) then return false end
+  local handler = function(a, b)
+    local box = (type(b) == "table" and b.GetText and b)
+             or (type(a) == "table" and a.GetText and a)
+    if box then C.softenBox(box, "registry") end
+  end
+  local ok = pcall(function()
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxPreSendText", handler, C)
+  end)
+  registryHooked = ok and true or false
+  return registryHooked
+end
+
 function C.installEditHook()
   if origSendText then return true end
   if type(ChatEdit_SendText) ~= "function" then return false end
@@ -334,6 +363,7 @@ f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 f:RegisterEvent("GROUP_ROSTER_UPDATE")
 f:SetScript("OnEvent", function(_, event, name)
   if event ~= "ADDON_LOADED" then
+    C.installRegistryHook()
     C.refreshBoxHooks()
     C.installEditHook()
     return
@@ -345,10 +375,16 @@ f:SetScript("OnEvent", function(_, event, name)
   end
   FluffYouBlizzardDB = FluffYouBlizzardDB or {}
   deepFill(FluffYouBlizzardDB, DEFAULTS)
+  if not FluffYouBlizzardDB.taintSafeOnce then
+    FluffYouBlizzardDB.noWidgetHook = true
+    FluffYouBlizzardDB.hookSendChatMessage = false
+    FluffYouBlizzardDB.taintSafeOnce = true
+  end
   if not FluffYouBlizzardDB.quietedOnce then
     FluffYouBlizzardDB.announce = false
     FluffYouBlizzardDB.quietedOnce = true
   end
+  C.installRegistryHook()
   C.installHook()
   C.installBoxHooks()
   if not C.installEditHook() then
@@ -361,6 +397,7 @@ f:SetScript("OnEvent", function(_, event, name)
   -- cause, reconcile on a slow tick. A pass is twenty global lookups.
   if C_Timer and C_Timer.NewTicker then
     C_Timer.NewTicker(3, function()
+      C.installRegistryHook()
       C.refreshBoxHooks()
       C.installEditHook()
     end)
@@ -432,6 +469,15 @@ SlashCmdList.FYB = function(input)
   elseif cmd == "resetstats" then
     db.stats = {}
     C.say("counters cleared.")
+  elseif cmd == "widget" then
+    db.noWidgetHook = not db.noWidgetHook
+    if db.noWidgetHook then
+      C.say("chat box hook off, %d box(es) restored. Safer; taints nothing.",
+        C.removeBoxHooks())
+    else
+      C.say("|cffff9040chat box hook ON (%d). This can taint chat and get it dropped in PvP.|r",
+        C.installBoxHooks())
+    end
   elseif cmd == "nowidget" then
     db.noWidgetHook = not db.noWidgetHook
     if db.noWidgetHook then
@@ -462,8 +508,8 @@ SlashCmdList.FYB = function(input)
     C.say("self-mute %s.", db.selfMute and "ON, nothing will send" or "off")
   elseif cmd == "debug" then
     local a, b, boxes = C.hookStatus()
-    C.say("hooks: SendChatMessage=%s ChatEdit_SendText=%s editboxes=%d",
-      tostring(a), tostring(b), boxes)
+    C.say("hooks: EventRegistry=%s SendChatMessage=%s ChatEdit_SendText=%s editboxes=%d",
+      tostring(C.probe().registryHook), tostring(a), tostring(b), boxes)
     local pr = C.probe()
     C.say("client has: SendText=%s OnEnterPressed=%s ParseText=%s boxes=%d",
       pr.ChatEdit_SendText, pr.ChatEdit_OnEnterPressed, pr.ChatEdit_ParseText, pr.editBoxes)
@@ -472,9 +518,9 @@ SlashCmdList.FYB = function(input)
         pr.editBoxes - boxes)
     end
     local st = db.stats or {}
-    C.say("counters: widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d offchannel=%d",
-      st.seen_widget or 0, st.seen_sendtext or 0, st.seen_chatmsg or 0,
-      st.swaps or 0, st.nochange or 0, st.offchannel or 0)
+    C.say("counters: registry=%d widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d off=%d",
+      st.seen_registry or 0, st.seen_widget or 0, st.seen_sendtext or 0,
+      st.seen_chatmsg or 0, st.swaps or 0, st.nochange or 0, st.offchannel or 0)
     C.say("boxes hooked since login: %d (a climbing number means something keeps replacing them)",
       st.rehooks or 0)
     if (st.scans or 0) > 0 then

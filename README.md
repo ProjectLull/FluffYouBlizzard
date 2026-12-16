@@ -72,6 +72,32 @@ on load and nothing when it softens a line, so turn announcements on only if
 you want to see what it changed. Emotes are off by default. There is a
 "try a line" box that shows the result and sends nothing.
 
+## How it hooks, and why that matters
+
+Blizzard provides `ChatFrame.OnEditBoxPreSendText` through `EventRegistry`
+precisely so addons can make final edits to outgoing text. Registrants are
+dispatched through `securecallfunction`, so taint stops at the addon's closure
+and never reaches the protected send. That is the path this addon uses.
+
+The two obvious alternatives are both taint sources:
+
+- **Replacing the global `SendChatMessage`** makes the addon a tainted caller
+  of a protected function.
+- **Writing to an edit box from a widget hook** taints the execution context,
+  and the edit box's `chatType` attribute is then written while tainted.
+
+Either way the send is refused while chat messaging is in lockdown, which
+happens during PvP matches, encounters and communication-restricted maps. The
+symptom is chat that works fine until you enter a battleground and is then
+silently dropped, including in say afterwards. This addon hit exactly that,
+which is why both of those hooks now ship disabled:
+
+    /fyb widget      enable the edit box hook anyway (can taint; not advised)
+
+`hookSendChatMessage` in the saved variables does the same for the other one.
+Only turn them on if `/fyb debug` shows the registry callback never fires on
+your client, and expect dropped messages in battlegrounds if you do.
+
 ## What it cannot do
 
 It changes words, not intent. A sentence that is hostile in structure stays
