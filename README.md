@@ -55,6 +55,7 @@ Longer phrases win over shorter ones, so *shut the fuck up* beats *shut up*.
     /fyb drop <word>      undo an add
     /fyb safe <phrase>    never touch this phrase
     /fyb swap <phrase>    replace a whole phrase wherever it appears
+    /fyb quiet | loud     hide or show the "softened" notices
     /fyb mute             toggle sending anything at all
     /fyb status           show current settings
 
@@ -63,7 +64,9 @@ Longer phrases win over shorter ones, so *shut the fuck up* beats *shut up*.
 ## Options
 
 Filtering on, announce changes, self-mute, how far it looks for who you mean
-(2-8 words), and a per-channel list. Emotes are off by default. There is a
+(2-8 words), and a per-channel list. It is silent by default: it says nothing
+on load and nothing when it softens a line, so turn announcements on only if
+you want to see what it changed. Emotes are off by default. There is a
 "try a line" box that shows the result and sends nothing.
 
 ## What it cannot do

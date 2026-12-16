@@ -7,7 +7,7 @@ ns.Core = C
 
 local DEFAULTS = {
   enabled = true,
-  announce = true,
+  announce = false,
   selfMute = false,
   window = 4,
   channels = {
@@ -34,10 +34,18 @@ local function deepFill(dst, src)
 end
 
 local PREFIX = "|cff7fd4ffFYB|r: "
+local lastNag = {}
 function C.say(fmt, ...)
   local msg = select("#", ...) > 0 and fmt:format(...) or fmt
   local frame = DEFAULT_CHAT_FRAME or ChatFrame1
   frame:AddMessage(PREFIX .. msg)
+end
+
+function C.nag(key, fmt, ...)
+  local now = (GetTime and GetTime()) or 0
+  if lastNag[key] and now - lastNag[key] < 60 then return end
+  lastNag[key] = now
+  C.say(fmt, ...)
 end
 
 function C.cfg()
@@ -98,7 +106,7 @@ function C.installHook()
   SendChatMessage = function(message, chatType, language, target, ...)
     local db = FluffYouBlizzardDB
     if db and db.selfMute then
-      C.say("self-mute is on, nothing sent.")
+      C.nag("mute", "self-mute is on, nothing sent.")
       return
     end
     local out = message
@@ -106,7 +114,7 @@ function C.installHook()
     if ok then
       out = res
     else
-      C.say("|cffff6060error while filtering, message sent unchanged.|r")
+      C.nag("err", "|cffff6060error while filtering, message sent unchanged.|r")
     end
     if out == nil then out = message end
     return original(out, chatType, language, target, ...)
@@ -205,7 +213,7 @@ function C.installEditHook()
   origSendText = ChatEdit_SendText
   ChatEdit_SendText = function(editBox, addHistory)
     if not pcall(C.softenBox, editBox, "sendtext") then
-      C.say("|cffff6060error while filtering, sent unchanged.|r")
+      C.nag("err", "|cffff6060error while filtering, sent unchanged.|r")
     end
     return origSendText(editBox, addHistory)
   end
@@ -230,6 +238,10 @@ f:SetScript("OnEvent", function(_, event, name)
   if name ~= ADDON then return end
   FluffYouBlizzardDB = FluffYouBlizzardDB or {}
   deepFill(FluffYouBlizzardDB, DEFAULTS)
+  if not FluffYouBlizzardDB.quietedOnce then
+    FluffYouBlizzardDB.announce = false
+    FluffYouBlizzardDB.quietedOnce = true
+  end
   C.installHook()
   C.installBoxHooks()
   if not C.installEditHook() then
@@ -237,7 +249,7 @@ f:SetScript("OnEvent", function(_, event, name)
       C_Timer.After(2, function() C.installEditHook() end)
     end
   end
-  C.say("loaded. |cffffd100/fyb|r for options.")
+
 end)
 
 local function addWord(word)
@@ -256,6 +268,7 @@ local HELP = {
   "|cffffd100/fyb drop <word>|r undo an add",
   "|cffffd100/fyb safe <phrase>|r never touch this phrase",
   "|cffffd100/fyb swap <phrase>|r replace a whole phrase wherever it appears",
+  "|cffffd100/fyb quiet|loud|r hide or show the 'softened' notices",
   "|cffffd100/fyb mute|r toggle sending anything at all",
   "|cffffd100/fyb status|r show current settings",
   "|cffffd100/fyb debug|r show whether the chat hooks are in place",
@@ -294,6 +307,9 @@ SlashCmdList.FYB = function(input)
   elseif cmd == "swap" and rest ~= "" then
     table.insert(db.userSwap, rest:lower())
     C.say("'%s' will be swapped for '%s'.", rest:lower(), Lex.userSwapDefault)
+  elseif cmd == "quiet" or cmd == "loud" then
+    db.announce = (cmd == "loud")
+    C.say("announcements %s.", db.announce and "on" or "off")
   elseif cmd == "mute" then
     db.selfMute = not db.selfMute
     C.say("self-mute %s.", db.selfMute and "ON, nothing will send" or "off")

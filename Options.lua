@@ -80,7 +80,7 @@ function O.Build()
     function() return C.cfg().enabled end,
     function(v) C.cfg().enabled = v end))
   y = y - 26
-  reg(check(panel, "Tell me when it changes something", 18, y,
+  reg(check(panel, "Announce changes in chat (off by default)", 18, y,
     function() return C.cfg().announce end,
     function(v) C.cfg().announce = v end))
   y = y - 26
