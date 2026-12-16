@@ -103,6 +103,65 @@ function C.installHook()
   end
 end
 
+
+-- Typing in the chat box does not reach the global SendChatMessage on every
+-- client, so hook the edit box's own send path as well. This is the one that
+-- catches what you type; the SendChatMessage hook catches other addons.
+local origSendText
+
+local CHAT_SLASH = {
+  ["/s"] = true, ["/say"] = true, ["/y"] = true, ["/yell"] = true,
+  ["/p"] = true, ["/party"] = true, ["/g"] = true, ["/guild"] = true,
+  ["/gc"] = true, ["/ra"] = true, ["/raid"] = true, ["/rw"] = true,
+  ["/i"] = true, ["/instance"] = true, ["/o"] = true, ["/officer"] = true,
+  ["/e"] = true, ["/emote"] = true, ["/me"] = true,
+  ["/w"] = true, ["/whisper"] = true, ["/t"] = true, ["/tell"] = true,
+}
+
+-- Returns the part of a typed line that is actually speech, plus whatever
+-- prefix has to be put back in front of it.
+local function speechPart(text)
+  if text:sub(1, 1) ~= "/" then return text, "" end
+  local cmd, rest = text:match("^(/%a+)%s+(.*)$")
+  if not cmd or not CHAT_SLASH[cmd:lower()] then return nil, nil end
+  if cmd:lower() == "/w" or cmd:lower() == "/whisper"
+     or cmd:lower() == "/t" or cmd:lower() == "/tell" then
+    local who, said = rest:match("^(%S+)%s+(.*)$")
+    if not who then return nil, nil end
+    return said, cmd .. " " .. who .. " "
+  end
+  return rest, cmd .. " "
+end
+
+function C.installEditHook()
+  if origSendText then return true end
+  if type(ChatEdit_SendText) ~= "function" then return false end
+  origSendText = ChatEdit_SendText
+  ChatEdit_SendText = function(editBox, addHistory)
+    local db = FluffYouBlizzardDB
+    local ok = pcall(function()
+      if not (db and db.enabled and editBox and editBox.GetText) then return end
+      if db.selfMute then return end
+      local text = editBox:GetText()
+      if type(text) ~= "string" or text == "" then return end
+      local said, prefix = speechPart(text)
+      if not said or said == "" then return end
+      local action, result, hits = Filter.scan(said, C.scanCfg())
+      if action == "swap" then
+        editBox:SetText(prefix .. result)
+        if db.announce then C.say("softened (%s)", describe(hits)) end
+      end
+    end)
+    if not ok then C.say("|cffff6060error while filtering, sent unchanged.|r") end
+    return origSendText(editBox, addHistory)
+  end
+  return true
+end
+
+function C.hookStatus()
+  return (original ~= nil), (origSendText ~= nil), (type(ChatEdit_SendText) == "function")
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:SetScript("OnEvent", function(_, _, name)
@@ -110,6 +169,12 @@ f:SetScript("OnEvent", function(_, _, name)
   FluffYouBlizzardDB = FluffYouBlizzardDB or {}
   deepFill(FluffYouBlizzardDB, DEFAULTS)
   C.installHook()
+  if not C.installEditHook() then
+    -- the chat frame may not exist yet on some clients; try again shortly
+    if C_Timer and C_Timer.After then
+      C_Timer.After(2, function() C.installEditHook() end)
+    end
+  end
   C.say("loaded. |cffffd100/fyb|r for options.")
 end)
 
@@ -131,6 +196,7 @@ local HELP = {
   "|cffffd100/fyb swap <phrase>|r replace a whole phrase wherever it appears",
   "|cffffd100/fyb mute|r toggle sending anything at all",
   "|cffffd100/fyb status|r show current settings",
+  "|cffffd100/fyb debug|r show whether the chat hooks are in place",
 }
 
 SLASH_FYB1 = "/fyb"
@@ -169,6 +235,13 @@ SlashCmdList.FYB = function(input)
   elseif cmd == "mute" then
     db.selfMute = not db.selfMute
     C.say("self-mute %s.", db.selfMute and "ON, nothing will send" or "off")
+  elseif cmd == "debug" then
+    local a, b, present = C.hookStatus()
+    C.say("SendChatMessage hooked: %s", tostring(a))
+    C.say("ChatEdit_SendText hooked: %s (function present: %s)", tostring(b), tostring(present))
+    if not b then
+      C.say("|cffff9040typed chat is not being intercepted.|r Tell the author which client this is.")
+    end
   elseif cmd == "status" then
     local on = {}
     for k, v in pairs(db.channels) do if v then on[#on + 1] = k end end
