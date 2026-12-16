@@ -216,6 +216,17 @@ local function speechPart(text)
   return rest, cmd .. " ", kind
 end
 
+-- Rewriting taints the send. The game only refuses a tainted send while it is
+-- restricted, which is a PvP instance, so rewrite everywhere else and keep
+-- hands off in there rather than have the message silently dropped.
+local function restricted()
+  if not GetInstanceInfo then return false end
+  local ok, _, kind = pcall(GetInstanceInfo)
+  if not ok then return false end
+  return kind == "pvp" or kind == "arena"
+end
+C.restricted = restricted
+
 function C.softenBox(editBox, path)
   local db = FluffYouBlizzardDB
   if not (db and db.enabled and editBox and editBox.GetText) then return end
@@ -231,6 +242,12 @@ function C.softenBox(editBox, path)
   if kind and db.channels[kind] == false then bump("offchannel") return end
   local action, result, hits = timedScan(said)
   if action == "swap" then
+    if restricted() then
+      bump("heldback")
+      C.nag("pvp", "|cffff9040this line has a flagged word and cannot be softened in"
+        .. " a battleground.|r It was sent as typed. Watch your language in here.")
+      return
+    end
     editBox:SetText(prefix .. result)
     bump("swaps")
     if db.announce then C.say("softened (%s)", describe(hits)) end
@@ -515,9 +532,11 @@ SlashCmdList.FYB = function(input)
         pr.editBoxes - boxes)
     end
     local st = db.stats or {}
-    C.say("counters: registry=%d widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d off=%d",
+    C.say("counters: registry=%d widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d off=%d pvpheld=%d",
       st.seen_registry or 0, st.seen_widget or 0, st.seen_sendtext or 0,
-      st.seen_chatmsg or 0, st.swaps or 0, st.nochange or 0, st.offchannel or 0)
+      st.seen_chatmsg or 0, st.swaps or 0, st.nochange or 0, st.offchannel or 0,
+      st.heldback or 0)
+    C.say("in a restricted instance right now: %s", tostring(C.restricted()))
     C.say("boxes hooked since login: %d (a climbing number means something keeps replacing them)",
       st.rehooks or 0)
     if (st.scans or 0) > 0 then
