@@ -268,6 +268,7 @@ function C.installBoxHooks()
         boxPrev[box] = prev
         boxWrapper[box] = wrapper
         n = n + 1
+        bump("rehooks")
       end
     end
   end
@@ -329,15 +330,19 @@ f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("UPDATE_CHAT_WINDOWS")
 f:RegisterEvent("UPDATE_FLOATING_CHAT_WINDOWS")
+f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+f:RegisterEvent("GROUP_ROSTER_UPDATE")
 f:SetScript("OnEvent", function(_, event, name)
   if event ~= "ADDON_LOADED" then
-    -- Blizzard rebuilds the chat frames on these, which would leave the
-    -- handler we captured pointing at something dead. Re-chain, never skip.
     C.refreshBoxHooks()
     C.installEditHook()
     return
   end
-  if name ~= ADDON then return end
+  if name ~= ADDON then
+    -- another addon loading can replace the handler we chained onto
+    if FluffYouBlizzardDB then C.refreshBoxHooks() end
+    return
+  end
   FluffYouBlizzardDB = FluffYouBlizzardDB or {}
   deepFill(FluffYouBlizzardDB, DEFAULTS)
   if not FluffYouBlizzardDB.quietedOnce then
@@ -350,6 +355,15 @@ f:SetScript("OnEvent", function(_, event, name)
     if C_Timer and C_Timer.After then
       C_Timer.After(2, function() C.installEditHook() end)
     end
+  end
+
+  -- Anything can rebuild a chat frame, so rather than trying to name every
+  -- cause, reconcile on a slow tick. A pass is twenty global lookups.
+  if C_Timer and C_Timer.NewTicker then
+    C_Timer.NewTicker(3, function()
+      C.refreshBoxHooks()
+      C.installEditHook()
+    end)
   end
 
 end)
@@ -461,6 +475,8 @@ SlashCmdList.FYB = function(input)
     C.say("counters: widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d offchannel=%d",
       st.seen_widget or 0, st.seen_sendtext or 0, st.seen_chatmsg or 0,
       st.swaps or 0, st.nochange or 0, st.offchannel or 0)
+    C.say("boxes hooked since login: %d (a climbing number means something keeps replacing them)",
+      st.rehooks or 0)
     if (st.scans or 0) > 0 then
       C.say("time in filter: %.3f ms per message over %d scans",
         (st.scanMs or 0) / st.scans, st.scans)
