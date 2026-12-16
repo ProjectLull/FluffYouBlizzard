@@ -58,6 +58,9 @@ Longer phrases win over shorter ones, so *shut the fuck up* beats *shut up*.
     /fyb quiet | loud     hide or show the "softened" notices
     /fyb mute             toggle sending anything at all
     /fyb status           show current settings
+    /fyb debug            hooks, client capabilities, counters, time per message
+    /fyb nowidget         turn off the chat box hook if it misbehaves
+    /fyb resetstats       clear the counters
 
 `/fluff` works as well.
 

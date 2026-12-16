@@ -52,6 +52,12 @@ function C.cfg()
   return FluffYouBlizzardDB
 end
 
+local function touch()
+  local db = FluffYouBlizzardDB
+  if db then db.revision = (db.revision or 0) + 1 end
+end
+C.touch = touch
+
 function C.scanCfg()
   local db = FluffYouBlizzardDB
   return {
@@ -59,6 +65,7 @@ function C.scanCfg()
     extraPej = db.extraPej,
     extraSafe = db.extraSafe,
     userSwap = db.userSwap,
+    revision = db.revision or 0,
   }
 end
 
@@ -84,6 +91,20 @@ local function bump(key)
 end
 C.bump = bump
 
+local clock = debugprofilestop or function() return ((GetTime and GetTime()) or 0) * 1000 end
+
+local function timedScan(text)
+  local t0 = clock()
+  local action, result, hits = Filter.scan(text, C.scanCfg())
+  local db = FluffYouBlizzardDB
+  if db then
+    db.stats = db.stats or {}
+    db.stats.scanMs = (db.stats.scanMs or 0) + (clock() - t0)
+    db.stats.scans = (db.stats.scans or 0) + 1
+  end
+  return action, result, hits
+end
+
 local original
 
 local function filtered(message, chatType, language, target)
@@ -92,7 +113,7 @@ local function filtered(message, chatType, language, target)
   if chatType and db.channels[chatType] == false then return message end
 
   bump("seen_chatmsg")
-  local action, result, hits = Filter.scan(message, C.scanCfg())
+  local action, result, hits = timedScan(message)
   if action == "swap" then
     if db.announce then C.say("softened (%s)", describe(hits)) end
     return result
@@ -179,7 +200,7 @@ function C.softenBox(editBox, path)
   local said, prefix = speechPart(text)
   bump("seen_" .. path)
   if not said or said == "" then bump("skipped") return end
-  local action, result, hits = Filter.scan(said, C.scanCfg())
+  local action, result, hits = timedScan(said)
   if action == "swap" then
     editBox:SetText(prefix .. result)
     bump("swaps")
@@ -262,6 +283,7 @@ local function addWord(word)
   word = (word or ""):lower():gsub("[^%a'%-]", "")
   if word == "" then return false end
   FluffYouBlizzardDB.extraPej[word] = { pos = Lex.POS.ADJ, scope = Lex.SCOPE.PERSON, sev = 1 }
+  touch()
   return true
 end
 
@@ -307,13 +329,19 @@ SlashCmdList.FYB = function(input)
     C.say(addWord(rest) and ("now watching '%s'."):format(rest:lower()) or "no word given.")
   elseif cmd == "drop" and rest ~= "" then
     db.extraPej[rest:lower()] = nil
+    touch()
     C.say("stopped watching '%s'.", rest:lower())
   elseif cmd == "safe" and rest ~= "" then
     table.insert(db.extraSafe, rest:lower())
+    touch()
     C.say("'%s' will be left alone.", rest:lower())
   elseif cmd == "swap" and rest ~= "" then
     table.insert(db.userSwap, rest:lower())
+    touch()
     C.say("'%s' will be swapped for '%s'.", rest:lower(), Lex.userSwapDefault)
+  elseif cmd == "resetstats" then
+    db.stats = {}
+    C.say("counters cleared.")
   elseif cmd == "nowidget" then
     db.noWidgetHook = not db.noWidgetHook
     C.say("chat box hook %s. |cffffd100/reload|r to apply.",
@@ -335,6 +363,12 @@ SlashCmdList.FYB = function(input)
     C.say("counters: widget=%d sendtext=%d chatmsg=%d swaps=%d unchanged=%d",
       st.seen_widget or 0, st.seen_sendtext or 0, st.seen_chatmsg or 0,
       st.swaps or 0, st.nochange or 0)
+    if (st.scans or 0) > 0 then
+      C.say("time in filter: %.3f ms per message over %d scans",
+        (st.scanMs or 0) / st.scans, st.scans)
+    else
+      C.say("time in filter: nothing measured yet")
+    end
     if (st.seen_widget or 0) + (st.seen_sendtext or 0) == 0 then
       C.say("|cffff9040nothing you typed has reached the filter.|r")
     end

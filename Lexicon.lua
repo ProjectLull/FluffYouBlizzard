@@ -133,5 +133,21 @@ M.verbMap = {
   afking = "napping", ninja = "borrow", ninjaed = "borrowed",
 }
 
+local function split(phrase)
+  local out = {}
+  for w in phrase:gmatch("[%a'%-]+") do out[#out + 1] = w:lower() end
+  return out
+end
+M.split = split
+
+M.safeWords = {}
+for _, p in ipairs(M.safePhrase) do M.safeWords[#M.safeWords + 1] = split(p) end
+
+M.swapList = {}
+for phrase, repl in pairs(M.swapPhrases) do
+  M.swapList[#M.swapList + 1] = { words = split(phrase), repl = repl, phrase = phrase }
+end
+table.sort(M.swapList, function(a, b) return #a.words > #b.words end)
+
 if ns then ns.Lexicon = M end
 return M

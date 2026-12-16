@@ -61,12 +61,6 @@ local function linkRanges(s)
   return r
 end
 
-local function words(phrase)
-  local out = {}
-  for w in phrase:gmatch("[%a'%-]+") do out[#out + 1] = w:lower() end
-  return out
-end
-
 local function phraseAt(toks, i, pw)
   for k = 1, #pw do
     local t = toks[i + k - 1]
@@ -75,9 +69,8 @@ local function phraseAt(toks, i, pw)
   return true
 end
 
-local function markSafe(toks, phrases)
-  for _, p in ipairs(phrases) do
-    local pw = words(p)
+local function markSafe(toks, wordLists)
+  for _, pw in ipairs(wordLists) do
     if #pw > 0 then
       for i = 1, #toks - #pw + 1 do
         if phraseAt(toks, i, pw) then
@@ -88,14 +81,31 @@ local function markSafe(toks, phrases)
   end
 end
 
-local function phraseMatches(toks, phrase)
-  local pw = words(phrase)
+local function phraseMatches(toks, pw)
   local out = {}
   if #pw == 0 then return out, 0 end
   for i = 1, #toks - #pw + 1 do
     if phraseAt(toks, i, pw) then out[#out + 1] = i end
   end
   return out, #pw
+end
+
+local userRev, userSafe, userSwap = nil, {}, {}
+local function userLists(cfg)
+  local rev = cfg.revision or 0
+  if userRev ~= rev then
+    userRev = rev
+    userSafe, userSwap = {}, {}
+    for _, p in ipairs(cfg.extraSafe or {}) do
+      userSafe[#userSafe + 1] = Lex.split(p)
+    end
+    for _, p in ipairs(cfg.userSwap or {}) do
+      userSwap[#userSwap + 1] = { words = Lex.split(p),
+                                  repl = cfg.userSwapDefault or Lex.userSwapDefault }
+    end
+    table.sort(userSwap, function(a, b) return #a.words > #b.words end)
+  end
+  return userSafe, userSwap
 end
 
 local function isTarget(toks, j)
@@ -143,27 +153,17 @@ function M.scan(text, cfg)
     end
   end
 
-  markSafe(toks, Lex.safePhrase)
-  markSafe(toks, cfg.extraSafe or {})
+  local uSafe, uSwap = userLists(cfg)
+  markSafe(toks, Lex.safeWords)
+  markSafe(toks, uSafe)
 
   local seed = hash(text)
   local edits = {}
 
   -- longest phrase first, so "shut the fuck up" beats "shut up"
-  local phrases = {}
-  for phrase, repl in pairs(Lex.swapPhrases) do
-    phrases[#phrases + 1] = { phrase, repl }
-  end
-  for _, phrase in ipairs(Lex.userSwap) do
-    phrases[#phrases + 1] = { phrase, Lex.userSwapDefault }
-  end
-  for _, phrase in ipairs(cfg.userSwap or {}) do
-    phrases[#phrases + 1] = { phrase, cfg.userSwapDefault or Lex.userSwapDefault }
-  end
-  table.sort(phrases, function(a, b) return #a[1] > #b[1] end)
-
-  for _, pr in ipairs(phrases) do
-    local starts, n = phraseMatches(toks, pr[1])
+  local function runPhrases(list)
+  for _, pr in ipairs(list) do
+    local starts, n = phraseMatches(toks, pr.words)
     for _, i in ipairs(starts) do
       local clean = true
       for k = 0, n - 1 do
@@ -172,11 +172,14 @@ function M.scan(text, cfg)
       if clean then
         for k = 0, n - 1 do toks[i + k].done = true end
         local a, b = toks[i], toks[i + n - 1]
-        edits[#edits + 1] = { s = a.s, e = b.e, text = matchCase(a.raw, pr[2]) }
-        hits[#hits + 1] = { word = pr[1], into = pr[2], pos = "phrase" }
+        edits[#edits + 1] = { s = a.s, e = b.e, text = matchCase(a.raw, pr.repl) }
+        hits[#hits + 1] = { word = pr.phrase or "phrase", into = pr.repl, pos = "phrase" }
       end
     end
   end
+  end
+  runPhrases(Lex.swapList)
+  runPhrases(uSwap)
 
   for i, t in ipairs(toks) do
     local e = pej[t.low] or (cfg.extraPej and cfg.extraPej[t.low])
