@@ -31,7 +31,8 @@ pointed at a person, so each word has a scope:
 
 A target word owned by you is not a target, which is why **my dps is terrible**
 and **our tank is bad** go through untouched while **your dps is terrible** does
-not. Negations are respected, so **not bad** stays as it is. Multi-word safe
+not. A self word only excuses the line when it comes *before* the insult, so
+**i suck** is left alone but **dumb potato me** is not. Negations are respected, so **not bad** stays as it is. Multi-word safe
 phrases are protected, so **bad luck**, **trash pull** and **that sucks** survive.
 So do item links: an item called *Trash Heap* is never rewritten.
 

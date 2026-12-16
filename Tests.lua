@@ -36,6 +36,8 @@ T.cases = {
   { "nice one healer",            "pass" },
   { "gg everyone",                "pass" },
   { "useless",                    "pass" },
+  { "dumb potato me",             "swap", "potato", "dumb" },
+  { "useless pally and me",       "swap", "pally",  "useless" },
   { "kys",                        "swap", "hugs",  "kys" },
   { "just kill yourself",         "swap", "treat", "kill" },
   { "go die",                     "swap", "shine", "die" },

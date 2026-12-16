@@ -115,15 +115,16 @@ local function isTarget(toks, j)
   return true
 end
 
+-- A self word only excuses the line when it comes BEFORE the insult: "i suck"
+-- is self-criticism, "dumb potato me" is not.
 local function nearestPerson(toks, i, window)
   for d = 1, window do
-    for _, j in ipairs({ i - d, i + d }) do
-      local t = toks[j]
-      if t then
-        if Lex.selfword[t.low] then return "self" end
-        if isTarget(toks, j) then return "other" end
-      end
+    local before = toks[i - d]
+    if before then
+      if Lex.selfword[before.low] then return "self" end
+      if isTarget(toks, i - d) then return "other" end
     end
+    if toks[i + d] and isTarget(toks, i + d) then return "other" end
   end
   return nil
 end
