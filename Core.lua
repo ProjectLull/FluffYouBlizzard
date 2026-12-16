@@ -190,18 +190,24 @@ function C.softenBox(editBox, path)
 end
 
 local boxHooked = {}
+-- Only ever chain onto an existing handler. Replacing a box that has none
+-- would swallow the keypress and send nothing at all.
 function C.installBoxHooks()
+  local db = FluffYouBlizzardDB
+  if db and db.noWidgetHook then return 0 end
   local n = 0
   for i = 1, (NUM_CHAT_WINDOWS or 10) do
     local box = _G["ChatFrame" .. i .. "EditBox"]
     if box and box.GetScript and box.SetScript and not boxHooked[box] then
       local prev = box:GetScript("OnEnterPressed")
-      box:SetScript("OnEnterPressed", function(self, ...)
-        pcall(C.softenBox, self, "widget")
-        if prev then return prev(self, ...) end
-      end)
-      boxHooked[box] = true
-      n = n + 1
+      if type(prev) == "function" then
+        box:SetScript("OnEnterPressed", function(self, ...)
+          pcall(C.softenBox, self, "widget")
+          return prev(self, ...)
+        end)
+        boxHooked[box] = true
+        n = n + 1
+      end
     end
   end
   return n
@@ -272,6 +278,7 @@ local HELP = {
   "|cffffd100/fyb mute|r toggle sending anything at all",
   "|cffffd100/fyb status|r show current settings",
   "|cffffd100/fyb debug|r show whether the chat hooks are in place",
+  "|cffffd100/fyb nowidget|r turn off the chat box hook if it misbehaves",
 }
 
 SLASH_FYB1 = "/fyb"
@@ -307,6 +314,10 @@ SlashCmdList.FYB = function(input)
   elseif cmd == "swap" and rest ~= "" then
     table.insert(db.userSwap, rest:lower())
     C.say("'%s' will be swapped for '%s'.", rest:lower(), Lex.userSwapDefault)
+  elseif cmd == "nowidget" then
+    db.noWidgetHook = not db.noWidgetHook
+    C.say("chat box hook %s. |cffffd100/reload|r to apply.",
+      db.noWidgetHook and "DISABLED" or "enabled")
   elseif cmd == "quiet" or cmd == "loud" then
     db.announce = (cmd == "loud")
     C.say("announcements %s.", db.announce and "on" or "off")
