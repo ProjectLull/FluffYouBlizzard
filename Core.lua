@@ -494,19 +494,9 @@ SlashCmdList.FYB = function(input)
     local n = C.removeBoxHooks()
     db.legacyHooks = false
     db.enabled = false
-    if ChatEdit_OnEnterPressed then
-      for i = 1, math.max(NUM_CHAT_WINDOWS or 10, 20) do
-        local box = _G["ChatFrame" .. i .. "EditBox"]
-        if box and box.SetScript then
-          box:SetScript("OnEnterPressed", ChatEdit_OnEnterPressed)
-        end
-      end
-      C.say("|cffff9040hooks released (%d) and boxes reset to the client default.|r", n)
-      C.say("filtering is now off until you run |cffffd100/fyb on|r.")
-    else
-      C.say("|cffff9040hooks released (%d). If chat is still stuck, log out.|r", n)
-      C.say("filtering is now off until you run |cffffd100/fyb on|r.")
-    end
+    C.say("|cffff9040hooks released (%d) and filtering off.|r", n)
+    C.say("Taint cannot be undone in place: |cffffd100/reload|r for a clean state,"
+      .. " or log out if chat is unresponsive.")
   elseif cmd == "quiet" or cmd == "loud" then
     db.announce = (cmd == "loud")
     C.say("announcements %s.", db.announce and "on" or "off")

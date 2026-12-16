@@ -116,6 +116,21 @@ only API it touches is `SendChatMessage`, which exists everywhere.
 The filter has no WoW API in it at all, so it is tested outside the game as
 well as by `/fyb selftest` inside it.
 
+## What the tests cannot check
+
+The filter has no WoW API in it, so its decisions are tested outside the game
+and by `/fyb selftest` inside it. The hook layer is tested against stubbed
+globals, which covers whether a keypress is swallowed, whether a handler is
+reached and whether the channel settings apply.
+
+It cannot cover taint. Taint is a client-side security mechanism with no
+equivalent in a bare Lua runtime, so a stub will happily accept a hook that the
+real client refuses during a PvP match. This addon shipped a tainting
+`SendChatMessage` replacement through nine releases with a green test suite the
+whole way. Anything that writes to a frame or replaces a global has to be
+reasoned about against Blizzard's own documentation rather than proven by a
+test here.
+
 ## Licence
 
 MIT. See LICENSE.
